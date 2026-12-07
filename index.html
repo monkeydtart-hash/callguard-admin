@@ -39,6 +39,9 @@ td{border-bottom:1px solid var(--line);padding:10px 6px;vertical-align:top}
 .new{background:light-dark(#ecfdf5,#10261d);border:1px solid var(--acc)}
 .new pre{margin:8px 0;font-family:"IBM Plex Mono",monospace;font-size:16px;white-space:pre-wrap}
 #err{color:var(--bad);font-weight:600}
+.seg label{display:flex;gap:6px;align-items:center;min-height:44px}
+.seg input[type=radio]{width:20px;height:20px;min-height:0}
+.b-trial{background:light-dark(#fff3e0,#3a2a12);color:var(--warn)}
 .hide{display:none!important}
 @media(max-width:700px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
  thead{display:none}tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}td{border:0;padding:3px 0}}
@@ -59,8 +62,14 @@ td{border-bottom:1px solid var(--line);padding:10px 6px;vertical-align:top}
     <div class="stats" id="stats"></div>
 
     <div class="card">
+      <div class="seg row" role="radiogroup" aria-label="ประเภทรหัส" style="margin-bottom:10px">
+        <label><input type="radio" name="kind" value="paid" checked> ซื้อขาด <span class="mono mute">CG-</span></label>
+        <label><input type="radio" name="kind" value="trial"> ทดลองใช้ <span class="mono mute">TR-</span></label>
+        <label id="daysWrap" class="hide">จำนวน <input id="days" type="number" min="1" max="365" value="7" style="width:80px"> วัน
+          <span class="mute">(เริ่มนับเมื่อลูกค้าใส่รหัส)</span></label>
+      </div>
       <form id="createForm" class="row">
-        <input id="count" type="number" min="1" max="100" value="1" style="width:90px" aria-label="จำนวน">
+        <input id="count" type="number" min="1" max="100" value="1" style="width:90px" aria-label="จำนวนรหัส">
         <input id="note" placeholder="โน้ต เช่น ชื่อลูกค้า / เบอร์ / ช่องทางที่ขาย" style="flex:1 1 260px">
         <button>สร้างรหัสใหม่</button>
       </form>
@@ -74,7 +83,7 @@ td{border-bottom:1px solid var(--line);padding:10px 6px;vertical-align:top}
         <button class="ghost" id="logout">ออกจากระบบ</button>
       </div>
       <table>
-        <thead><tr><th>รหัส</th><th>สถานะ</th><th>เครื่อง</th><th>เปิดใช้ / เช็กล่าสุด</th><th>โน้ต</th><th></th></tr></thead>
+        <thead><tr><th>รหัส</th><th>สถานะ</th><th>ประเภท</th><th>เครื่อง</th><th>เปิดใช้ / เช็กล่าสุด</th><th>โน้ต</th><th></th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
       <p class="mute" id="empty"></p>
@@ -103,20 +112,35 @@ const fmt = d => d ? new Date(d).toLocaleString("th-TH", {day: "numeric", month:
 
 function render() {
   const q = $("q").value.trim().toLowerCase();
-  const on = data.filter(x => x.device_id && !x.disabled).length;
+  const now = Date.now();
+  const ended = x => x.expires_at && new Date(x.expires_at).getTime() < now;
+  const isTrial = x => x.trial_days != null || x.expires_at;
+  const on = data.filter(x => x.device_id && !x.disabled && !ended(x)).length;
   const off = data.filter(x => x.disabled).length;
-  $("stats").innerHTML = [["ทั้งหมด", data.length], ["ใช้งานอยู่", on], ["ยังไม่ใช้", data.length - on - off], ["ยกเลิก", off]]
+  const exp = data.filter(x => !x.disabled && ended(x)).length;
+  $("stats").innerHTML = [["ทั้งหมด", data.length], ["ใช้งานอยู่", on], ["ยังไม่ใช้", data.length - on - off - exp], ["ยกเลิก / หมดอายุ", off + exp]]
     .map(([l, n]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("");
   const list = data.filter(x => !q || [x.key, x.note, x.device_name].join(" ").toLowerCase().includes(q));
   $("rows").innerHTML = list.map(x => {
-    const st = x.disabled ? '<span class="badge b-off">ยกเลิก</span>' : x.device_id ? '<span class="badge b-on">ใช้งาน</span>' : '<span class="badge b-free">ยังไม่ใช้</span>';
+    const st = x.disabled ? '<span class="badge b-off">ยกเลิก</span>'
+      : ended(x) ? '<span class="badge b-off">หมดอายุ</span>'
+      : x.device_id ? '<span class="badge b-on">ใช้งาน</span>' : '<span class="badge b-free">ยังไม่ใช้</span>';
+    let kind = '<span class="badge b-on">ซื้อขาด</span>';
+    if (isTrial(x)) {
+      const left = x.expires_at ? Math.ceil((new Date(x.expires_at).getTime() - now) / 864e5) : null;
+      kind = `<span class="badge b-trial">ทดลอง</span><div class="mute">${
+        x.expires_at ? (left > 0 ? `เหลือ ${left} วัน · ถึง ${fmt(x.expires_at)}` : `หมดเมื่อ ${fmt(x.expires_at)}`)
+                     : `${Number(x.trial_days)} วัน · ยังไม่เริ่มนับ`}</div>`;
+    }
     return `<tr data-k="${esc(x.key)}">
       <td><span class="mono">${esc(x.key)}</span> <button class="ghost sm" data-a="copy">คัดลอก</button></td>
       <td>${st}</td>
+      <td>${kind}</td>
       <td>${esc(x.device_name || "—")}</td>
       <td>${fmt(x.activated_at)}<div class="mute">เช็ก ${fmt(x.last_seen)}</div></td>
       <td><span>${esc(x.note || "")}</span> <button class="ghost sm" data-a="note">แก้</button></td>
       <td class="row">
+        ${isTrial(x) ? '<button class="sm" data-a="paid">ทำเป็นซื้อขาด</button><button class="ghost sm" data-a="extend">+ วัน</button>' : ""}
         ${x.device_id ? '<button class="ghost sm" data-a="reset">ล้างเครื่อง</button>' : ""}
         <button class="ghost sm" data-a="${x.disabled ? "enable" : "disable"}">${x.disabled ? "เปิดใหม่" : "ยกเลิก"}</button>
       </td></tr>`;
@@ -147,13 +171,17 @@ $("loginForm").addEventListener("submit", login);
 $("logout").addEventListener("click", () => { sessionStorage.removeItem("cgpass"); location.reload(); });
 $("reload").addEventListener("click", load);
 $("q").addEventListener("input", render);
+document.querySelectorAll('input[name=kind]').forEach(r => r.addEventListener("change", () =>
+  $("daysWrap").classList.toggle("hide", document.querySelector('input[name=kind]:checked').value !== "trial")));
 
 $("createForm").addEventListener("submit", async e => {
   e.preventDefault();
   const btn = e.submitter; btn.disabled = true;
   try {
-    const keys = await rpc("cg_admin_create", {p_count: +$("count").value || 1, p_note: $("note").value});
-    $("newKeys").innerHTML = `<div class="card new" style="margin:14px 0 0"><b>รหัสใหม่ ${keys.length} รหัส</b>
+    const trial = document.querySelector('input[name=kind]:checked').value === "trial";
+    const days = Math.max(1, Math.min(365, +$("days").value || 7));
+    const keys = await rpc("cg_admin_create", {p_count: +$("count").value || 1, p_note: $("note").value, p_days: trial ? days : null});
+    $("newKeys").innerHTML = `<div class="card new" style="margin:14px 0 0"><b>รหัส${trial ? `ทดลอง ${days} วัน` : "ซื้อขาด"} ${keys.length} รหัส</b>
       <pre id="nk">${keys.map(esc).join("\n")}</pre><button class="sm" id="copyNew">คัดลอกทั้งหมด</button></div>`;
     $("copyNew").onclick = () => navigator.clipboard.writeText(keys.join("\n")).then(() => $("copyNew").textContent = "คัดลอกแล้ว ✓");
     $("note").value = "";
@@ -171,6 +199,8 @@ $("rows").addEventListener("click", async e => {
     if (a === "reset") { if (!confirm(`ล้างการผูกเครื่องของ ${k}?\nเครื่อง ${x.device_name || ""} จะหยุดกันสายภายใน 1 วัน (หรือทันทีที่เปิดแอป)`)) return; await rpc("cg_admin_reset", {p_key: k}); }
     if (a === "disable") { if (!confirm(`ยกเลิกรหัส ${k}?\nเครื่องที่ใช้อยู่จะหยุดกันสาย`)) return; await rpc("cg_admin_disable", {p_key: k, p_disabled: true}); }
     if (a === "enable") await rpc("cg_admin_disable", {p_key: k, p_disabled: false});
+    if (a === "paid") { if (!confirm(`เปลี่ยน ${k} เป็นรหัสซื้อขาด?\nลูกค้าใช้รหัสเดิมต่อได้เลย ไม่มีวันหมดอายุ (เครื่องลูกค้าอัปเดตเมื่อเปิดแอป)`)) return; await rpc("cg_admin_extend", {p_key: k, p_days: null}); }
+    if (a === "extend") { const n = parseInt(prompt(`ขยายวันทดลองของ ${k} กี่วัน?`, "7"), 10); if (!(n > 0)) return; await rpc("cg_admin_extend", {p_key: k, p_days: Math.min(n, 365)}); }
     await load();
   } catch (er) { alert("ไม่สำเร็จ: " + er.message); }
 });
