@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CallGuard ไลเซนส์</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f8,#0e141b);--card:light-dark(#fff,#16202a);--ink:light-dark(#14202b,#e6edf3);--mute:light-dark(#5f6f7e,#8fa1b2);--line:light-dark(#e2e8ee,#253240);--acc:#0b8a5a;--warn:#c2410c;--bad:#c62828}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif}
+header{background:#0b3d2e;color:#fff;padding:22px max(5vw,16px)}
+header h1{margin:0;font-size:26px;line-height:1.1}
+header p{margin:4px 0 0;opacity:.8;font-size:14px}
+main{max-width:1180px;margin:0 auto;padding:20px max(4vw,12px) 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+input,button{font:inherit;font-size:16px;border-radius:8px}
+input{border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px 12px;min-height:44px}
+button{border:0;background:var(--acc);color:#fff;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:600}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:400}
+button.sm{min-height:34px;padding:4px 10px;font-size:14px}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible{outline:3px solid #34d399;outline-offset:1px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.stat b{display:block;font-size:30px;line-height:1.1}
+.stat span{color:var(--mute);font-size:14px}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;color:var(--mute);font-weight:400;font-size:13px;border-bottom:1px solid var(--line);padding:8px 6px}
+td{border-bottom:1px solid var(--line);padding:10px 6px;vertical-align:top}
+.badge{display:inline-block;border-radius:99px;padding:1px 10px;font-size:13px;white-space:nowrap}
+.b-free{background:light-dark(#e8eef4,#253240);color:var(--mute)}
+.b-on{background:light-dark(#dcfce7,#12382a);color:var(--acc)}
+.b-off{background:light-dark(#fde2e2,#3a1717);color:var(--bad)}
+.mute{color:var(--mute);font-size:13px}
+.new{background:light-dark(#ecfdf5,#10261d);border:1px solid var(--acc)}
+.new pre{margin:8px 0;font-family:"IBM Plex Mono",monospace;font-size:16px;white-space:pre-wrap}
+#err{color:var(--bad);font-weight:600}
+.hide{display:none!important}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ thead{display:none}tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}td{border:0;padding:3px 0}}
+</style>
+</head>
+<body>
+<header><h1>CallGuard · จัดการไลเซนส์</h1><p>1 รหัส = 1 เครื่อง · ใส่รหัสในเครื่องใหม่ เครื่องเก่าหลุดอัตโนมัติ</p></header>
+<main>
+  <section id="login" class="card">
+    <form id="loginForm" class="row">
+      <input id="pass" type="password" placeholder="รหัสผ่านแอดมิน" autocomplete="current-password" style="flex:1 1 240px">
+      <button>เข้าสู่ระบบ</button>
+    </form>
+    <p id="err"></p>
+  </section>
+
+  <section id="app" class="hide">
+    <div class="stats" id="stats"></div>
+
+    <div class="card">
+      <form id="createForm" class="row">
+        <input id="count" type="number" min="1" max="100" value="1" style="width:90px" aria-label="จำนวน">
+        <input id="note" placeholder="โน้ต เช่น ชื่อลูกค้า / เบอร์ / ช่องทางที่ขาย" style="flex:1 1 260px">
+        <button>สร้างรหัสใหม่</button>
+      </form>
+      <div id="newKeys"></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <input id="q" placeholder="ค้นหา รหัส / โน้ต / รุ่นมือถือ" style="flex:1 1 260px">
+        <button class="ghost" id="reload">รีเฟรช</button>
+        <button class="ghost" id="logout">ออกจากระบบ</button>
+      </div>
+      <table>
+        <thead><tr><th>รหัส</th><th>สถานะ</th><th>เครื่อง</th><th>เปิดใช้ / เช็กล่าสุด</th><th>โน้ต</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="mute" id="empty"></p>
+    </div>
+  </section>
+</main>
+
+<script>
+{
+const URL_BASE = "https://rbfjsogfwbdullesevkn.supabase.co/rest/v1/rpc/";
+const KEY = "sb_publishable_7p8a_Rsr_4Lev4uYD1q5HQ_vYCHLFhD";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let pass = sessionStorage.getItem("cgpass") || "";
+let data = [];
+
+async function rpc(fn, args) {
+  const r = await fetch(URL_BASE + fn, {method: "POST", headers: {apikey: KEY, "Content-Type": "application/json"},
+    body: JSON.stringify({p_pass: pass, ...args})});
+  const t = await r.text();
+  if (!r.ok) { const e = new Error(t); e.status = r.status; e.bad = t.includes("bad admin password"); throw e; }
+  return t ? JSON.parse(t) : null;
+}
+
+const fmt = d => d ? new Date(d).toLocaleString("th-TH", {day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit"}) : "—";
+
+function render() {
+  const q = $("q").value.trim().toLowerCase();
+  const on = data.filter(x => x.device_id && !x.disabled).length;
+  const off = data.filter(x => x.disabled).length;
+  $("stats").innerHTML = [["ทั้งหมด", data.length], ["ใช้งานอยู่", on], ["ยังไม่ใช้", data.length - on - off], ["ยกเลิก", off]]
+    .map(([l, n]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("");
+  const list = data.filter(x => !q || [x.key, x.note, x.device_name].join(" ").toLowerCase().includes(q));
+  $("rows").innerHTML = list.map(x => {
+    const st = x.disabled ? '<span class="badge b-off">ยกเลิก</span>' : x.device_id ? '<span class="badge b-on">ใช้งาน</span>' : '<span class="badge b-free">ยังไม่ใช้</span>';
+    return `<tr data-k="${esc(x.key)}">
+      <td><span class="mono">${esc(x.key)}</span> <button class="ghost sm" data-a="copy">คัดลอก</button></td>
+      <td>${st}</td>
+      <td>${esc(x.device_name || "—")}</td>
+      <td>${fmt(x.activated_at)}<div class="mute">เช็ก ${fmt(x.last_seen)}</div></td>
+      <td><span>${esc(x.note || "")}</span> <button class="ghost sm" data-a="note">แก้</button></td>
+      <td class="row">
+        ${x.device_id ? '<button class="ghost sm" data-a="reset">ล้างเครื่อง</button>' : ""}
+        <button class="ghost sm" data-a="${x.disabled ? "enable" : "disable"}">${x.disabled ? "เปิดใหม่" : "ยกเลิก"}</button>
+      </td></tr>`;
+  }).join("");
+  $("empty").textContent = data.length ? (list.length ? "" : "ไม่พบรายการที่ค้นหา") : "ยังไม่มีรหัส — สร้างรหัสแรกด้านบน";
+}
+
+async function load() {
+  data = await rpc("cg_admin_list", {});
+  render();
+}
+
+async function login(e) {
+  e?.preventDefault();
+  if (e) pass = $("pass").value;
+  $("err").textContent = "";
+  try {
+    await load();
+    sessionStorage.setItem("cgpass", pass);
+    $("login").classList.add("hide"); $("app").classList.remove("hide");
+  } catch (er) {
+    $("err").textContent = er.bad ? "รหัสผ่านไม่ถูกต้อง" : "เชื่อมต่อไม่ได้: " + er.message.slice(0, 200);
+    sessionStorage.removeItem("cgpass");
+  }
+}
+
+$("loginForm").addEventListener("submit", login);
+$("logout").addEventListener("click", () => { sessionStorage.removeItem("cgpass"); location.reload(); });
+$("reload").addEventListener("click", load);
+$("q").addEventListener("input", render);
+
+$("createForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = e.submitter; btn.disabled = true;
+  try {
+    const keys = await rpc("cg_admin_create", {p_count: +$("count").value || 1, p_note: $("note").value});
+    $("newKeys").innerHTML = `<div class="card new" style="margin:14px 0 0"><b>รหัสใหม่ ${keys.length} รหัส</b>
+      <pre id="nk">${keys.map(esc).join("\n")}</pre><button class="sm" id="copyNew">คัดลอกทั้งหมด</button></div>`;
+    $("copyNew").onclick = () => navigator.clipboard.writeText(keys.join("\n")).then(() => $("copyNew").textContent = "คัดลอกแล้ว ✓");
+    $("note").value = "";
+    await load();
+  } catch (er) { alert("สร้างไม่สำเร็จ: " + er.message); }
+  btn.disabled = false;
+});
+
+$("rows").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-a]"); if (!b) return;
+  const k = b.closest("tr").dataset.k, a = b.dataset.a, x = data.find(r => r.key === k);
+  try {
+    if (a === "copy") { await navigator.clipboard.writeText(k); b.textContent = "✓"; setTimeout(() => b.textContent = "คัดลอก", 1200); return; }
+    if (a === "note") { const n = prompt("โน้ตของ " + k, x.note || ""); if (n === null) return; await rpc("cg_admin_note", {p_key: k, p_note: n}); }
+    if (a === "reset") { if (!confirm(`ล้างการผูกเครื่องของ ${k}?\nเครื่อง ${x.device_name || ""} จะหยุดกันสายภายใน 1 วัน (หรือทันทีที่เปิดแอป)`)) return; await rpc("cg_admin_reset", {p_key: k}); }
+    if (a === "disable") { if (!confirm(`ยกเลิกรหัส ${k}?\nเครื่องที่ใช้อยู่จะหยุดกันสาย`)) return; await rpc("cg_admin_disable", {p_key: k, p_disabled: true}); }
+    if (a === "enable") await rpc("cg_admin_disable", {p_key: k, p_disabled: false});
+    await load();
+  } catch (er) { alert("ไม่สำเร็จ: " + er.message); }
+});
+
+if (pass) login();
+}
+</script>
+</body>
+</html>
